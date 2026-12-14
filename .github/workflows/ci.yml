@@ -76,8 +76,9 @@ jobs:
             run_tests: true
             glibc_floor: 2.28
 
-          # Linux aarch64 via cross (tests run under qemu), with the addon
-          # built by cargo-zigbuild to keep the same glibc 2.28 floor.
+          # Linux aarch64. Tests and examples run via cross (qemu); the addon
+          # itself is built with cargo-zigbuild, the same as x86_64, so both
+          # glibc targets share the glibc 2.28 floor.
           - name: linux aarch64
             os: ubuntu-latest
             target: aarch64-unknown-linux-gnu
@@ -87,6 +88,7 @@ jobs:
             use_cross: true
             run_tests: true
             glibc_floor: 2.28
+
           # Linux musl x86_64 + aarch64 via cross. The addon is cross-built but
           # cannot be loaded by the glibc Node runtime on the hosted runner.
           - name: linux musl x86_64
