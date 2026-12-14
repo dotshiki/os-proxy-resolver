@@ -28,6 +28,8 @@ if (!targets[target]) {
 
 const cargo = process.env.CARGO_BUILD_COMMAND || 'cargo';
 const useCross = path.basename(cargo) === 'cross';
+const useZigbuild = path.basename(cargo) === 'cargo-zigbuild' || Boolean(process.env.CARGO_ZIGBUILD_TARGET_GLIBC);
+const glibcFloor = process.env.CARGO_ZIGBUILD_TARGET_GLIBC || '';
 const cwd = useCross ? path.join(root, 'npm', 'native') : root;
 // Cargo appends the target triple below --target-dir. Prefixing the target dir
 // with the triple isolates host build scripts created by incompatible cross
@@ -41,12 +43,17 @@ if (target.endsWith('-musl')) {
 	const rustflags = `CARGO_TARGET_${target.toUpperCase().replaceAll('-', '_')}_RUSTFLAGS`;
 	env[rustflags] = [env[rustflags], '-C target-feature=-crt-static'].filter(Boolean).join(' ');
 }
+// A glibc floor is pinned by handing cargo-zigbuild a versioned target triple
+// (`<triple>.<glibc>`), the same way `cargo zigbuild` is invoked by hand. Cargo
+// strips the version again when naming the output directory.
+const cargoTarget = glibcFloor ? `${target}.${glibcFloor}` : target;
+const cargoSubcommand = useZigbuild ? ['zigbuild'] : ['build'];
 const result = spawnSync(cargo, [
-	'build',
+	...cargoSubcommand,
 	'--manifest-path', useCross ? 'Cargo.toml' : path.join('npm', 'native', 'Cargo.toml'),
 	'--target-dir', targetDirectory,
 	'--locked',
-	'--target', target,
+	'--target', cargoTarget,
 	'--release',
 ], { cwd, env, stdio: 'inherit', shell: process.platform === 'win32' });
 

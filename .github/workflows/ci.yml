@@ -64,23 +64,29 @@ jobs:
             artifact_features: '--no-default-features --features "tokio pac-engine-wasmtime"'
             run_tests: true
 
-          # Linux x86_64.
+          # Linux x86_64. The addon is built with cargo-zigbuild so it links
+          # against a glibc 2.28 floor instead of the runner's glibc (2.39 on
+          # ubuntu-latest), the floor VS Code itself supports.
           - name: linux x86_64
             os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
+            platform: linux-x64-gnu
             features: '--no-default-features --features "tokio pac-engine pac-engine-wasmtime pac-engine-wasm2c"'
             artifact_features: '--no-default-features --features "tokio pac-engine-wasmtime"'
             run_tests: true
+            glibc_floor: 2.28
 
-          # Linux aarch64 via cross (tests run under qemu).
+          # Linux aarch64 via cross (tests run under qemu), with the addon
+          # built by cargo-zigbuild to keep the same glibc 2.28 floor.
           - name: linux aarch64
             os: ubuntu-latest
             target: aarch64-unknown-linux-gnu
+            platform: linux-arm64-gnu
             features: '--no-default-features --features "tokio pac-engine pac-engine-wasmtime pac-engine-wasm2c"'
             artifact_features: '--no-default-features --features "tokio pac-engine-wasmtime"'
             use_cross: true
             run_tests: true
-
+            glibc_floor: 2.28
           # Linux musl x86_64 + aarch64 via cross. The addon is cross-built but
           # cannot be loaded by the glibc Node runtime on the hosted runner.
           - name: linux musl x86_64
@@ -203,14 +209,24 @@ jobs:
         if: matrix.run_tests
         run: ${{ matrix.use_cross && 'cross' || 'cargo' }} test --target ${{ matrix.target }} ${{ matrix.features }}
 
-      - name: Build Node addon
-        if: ${{ !matrix.use_cross }}
-        run: node npm/scripts/build-native.js ${{ matrix.target }}
+      - name: Install zig and cargo-zigbuild
+        if: ${{ matrix.glibc_floor }}
+        run: ./npm/scripts/install-zig.sh
 
-      - name: Cross-build Node addon
-        if: matrix.use_cross
+      # The addon is built with cargo-zigbuild where a glibc floor is pinned,
+      # and with the plain toolchain (cross or cargo) everywhere else.
+      - name: Build Node addon (glibc floor)
+        if: ${{ matrix.glibc_floor }}
         env:
-          CARGO_BUILD_COMMAND: cross
+          CARGO_ZIGBUILD_TARGET_GLIBC: ${{ matrix.glibc_floor }}
+        run: |
+          node npm/scripts/build-native.js ${{ matrix.target }}
+          node npm/scripts/verify-glibc.js "npm/platforms/${{ matrix.platform }}/os_proxy_resolver.node"
+
+      - name: Build Node addon
+        if: ${{ !matrix.glibc_floor }}
+        env:
+          CARGO_BUILD_COMMAND: ${{ matrix.use_cross && 'cross' || 'cargo' }}
         run: node npm/scripts/build-native.js ${{ matrix.target }}
 
       - name: Test Node addon
